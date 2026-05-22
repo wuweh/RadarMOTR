@@ -1,0 +1,586 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>伴学闹钟</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #dbeafe 0%, #f3e8ff 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .app-wrapper {
+            width: 100%;
+            max-width: 400px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #1f2937;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            color: #4b5563;
+            font-size: 1.1rem;
+        }
+
+        .card {
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            padding: 32px;
+        }
+
+        .card > * + * {
+            margin-top: 32px;
+        }
+
+        .status-card {
+            padding: 16px 32px;
+            border-radius: 16px;
+            border: 2px solid;
+            text-align: center;
+        }
+
+        .status-card.alarm {
+            background: #fee2e2;
+            border-color: #f87171;
+            animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        .status-card.idle {
+            background: #f3f4f6;
+            border-color: #d1d5db;
+        }
+
+        .status-card.task {
+            background: #dbeafe;
+            border-color: #60a5fa;
+        }
+
+        .status-card span {
+            font-size: 1.5rem;
+            font-weight: bold;
+        }
+
+        .status-card.alarm span {
+            color: #dc2626;
+        }
+
+        .status-card.idle span {
+            color: #4b5563;
+            font-size: 1.125rem;
+        }
+
+        .status-card.task span {
+            color: #2563eb;
+        }
+
+        .timer-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .timer-wrapper {
+            position: relative;
+            width: 256px;
+            height: 256px;
+        }
+
+        .timer-svg {
+            width: 100%;
+            height: 100%;
+            transform: rotate(-90deg);
+        }
+
+        .timer-text {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .timer-text span {
+            font-size: 4rem;
+            font-weight: bold;
+            color: #1f2937;
+        }
+
+        .recognized-text {
+            padding: 12px 24px;
+            border-radius: 12px;
+            max-width: 300px;
+            margin: 0 auto;
+            text-align: center;
+        }
+
+        .recognized-text.listening {
+            background: #d1fae5;
+            border: 2px solid #34d399;
+        }
+
+        .recognized-text.result {
+            background: #f3f4f6;
+        }
+
+        .recognized-text p {
+            font-size: 1.125rem;
+            color: #374151;
+        }
+
+        .button-container {
+            display: flex;
+            justify-content: center;
+        }
+
+        .main-button {
+            width: 128px;
+            height: 128px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            transition: all 0.2s;
+            border: none;
+            cursor: pointer;
+        }
+
+        .main-button:hover:not(:disabled) {
+            transform: scale(1.05);
+        }
+
+        .main-button.alarm {
+            background: #ef4444;
+            animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        .main-button.alarm:hover {
+            background: #dc2626;
+        }
+
+        .main-button.mic {
+            background: #2563eb;
+        }
+
+        .main-button.mic:hover:not(:disabled) {
+            background: #1d4ed8;
+        }
+
+        .main-button.listening {
+            background: #22c55e;
+            animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        .main-button:disabled {
+            cursor: not-allowed;
+        }
+
+        .button-text {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: white;
+        }
+
+        .mic-icon {
+            width: 64px;
+            height: 64px;
+            color: white;
+        }
+
+        .examples {
+            margin-top: 32px;
+            text-align: center;
+            color: #6b7280;
+            font-size: 0.875rem;
+        }
+
+        .examples p + p {
+            margin-top: 4px;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.7;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-wrapper">
+        <div class="header">
+            <h1>伴学闹钟</h1>
+            <p>点击麦克风，告诉我你想计时多久</p>
+        </div>
+        
+        <div class="card">
+            <div class="status-card" id="statusCard">
+                <span id="statusText">点击麦克风开始说话</span>
+            </div>
+            
+            <div class="timer-container">
+                <div class="timer-wrapper">
+                    <svg class="timer-svg" viewBox="0 0 100 100">
+                        <circle cx="50" cy="50" r="45" fill="none" stroke="#e5e7eb" stroke-width="8" />
+                        <circle cx="50" cy="50" r="45" fill="none" id="progressCircle"
+                            stroke="#2563eb" stroke-width="8" stroke-linecap="round"
+                            stroke-dasharray="283" stroke-dashoffset="283" style="transition: all 1s" />
+                    </svg>
+                    <div class="timer-text">
+                        <span id="timerText">00:00</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="recognized-text" id="recognizedText" style="display: none;">
+                <p id="recognizedContent">正在听...</p>
+            </div>
+            
+            <div class="button-container">
+                <button class="main-button mic" id="mainButton">
+                    <svg class="mic-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                        <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                        <line x1="12" y1="19" x2="12" y2="23"></line>
+                        <line x1="8" y1="23" x2="16" y2="23"></line>
+                    </svg>
+                </button>
+            </div>
+        </div>
+        
+        <div class="examples">
+            <p>示例：</p>
+            <p>"开始计时，20分钟后提醒休息"</p>
+            <p>"10分钟后提醒写作业"</p>
+            <p>"重来" - 重置计时</p>
+            <p>"知道了" - 停止闹钟</p>
+        </div>
+    </div>
+
+    <script>
+        // 应用状态
+        let state = {
+            isRunning: false,
+            isAlarmRinging: false,
+            isListening: false,
+            remainingSeconds: 0,
+            totalSeconds: 0,
+            currentTask: '',
+            recognizedText: ''
+        };
+
+        let audioContext = null;
+        let alarmInterval = null;
+        let timerInterval = null;
+        let recognition = null;
+
+        // DOM 元素
+        const statusCard = document.getElementById('statusCard');
+        const statusText = document.getElementById('statusText');
+        const timerText = document.getElementById('timerText');
+        const progressCircle = document.getElementById('progressCircle');
+        const recognizedTextEl = document.getElementById('recognizedText');
+        const recognizedContent = document.getElementById('recognizedContent');
+        const mainButton = document.getElementById('mainButton');
+
+        // 语音合成
+        function speak(text) {
+            if ('speechSynthesis' in window) {
+                try {
+                    const utterance = new SpeechSynthesisUtterance(text);
+                    utterance.lang = 'zh-CN';
+                    window.speechSynthesis.speak(utterance);
+                } catch (e) {
+                    console.error('语音合成错误:', e);
+                }
+            }
+        }
+
+        // 解析命令
+        function parseCommand(text) {
+            const cleanedText = text.toLowerCase().trim();
+            
+            if (cleanedText.includes('知道了') || cleanedText.includes('停止') || cleanedText.includes('ok')) {
+                return { type: 'stop_alarm' };
+            }
+            if (cleanedText.includes('重来') || cleanedText.includes('重置')) {
+                return { type: 'reset_timer' };
+            }
+            const minutesMatch = cleanedText.match(/(\d+)\s*分钟/);
+            if (minutesMatch) {
+                const minutes = parseInt(minutesMatch[1], 10);
+                let task = '休息';
+                const taskMatch = cleanedText.match(/提醒(.+?)(?:$|，|。|？|！)/);
+                if (taskMatch && taskMatch[1]) {
+                    task = taskMatch[1].trim();
+                }
+                if (minutes > 0) {
+                    return { type: 'start_timer', minutes, task: task || '提醒' };
+                }
+            }
+            return { type: 'unknown' };
+        }
+
+        // 启动闹钟音效
+        function startAlarmSound() {
+            try {
+                if (!audioContext) {
+                    audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+                }
+                if (audioContext && audioContext.state === 'suspended') {
+                    audioContext.resume();
+                }
+
+                const playBeep = () => {
+                    if (!audioContext) return;
+                    try {
+                        const oscillator = audioContext.createOscillator();
+                        const gainNode = audioContext.createGain();
+                        oscillator.connect(gainNode);
+                        gainNode.connect(audioContext.destination);
+                        oscillator.type = 'square';
+                        oscillator.frequency.setValueAtTime(800, audioContext.currentTime);
+                        oscillator.frequency.setValueAtTime(600, audioContext.currentTime + 0.1);
+                        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+                        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+                        oscillator.start(audioContext.currentTime);
+                        oscillator.stop(audioContext.currentTime + 0.3);
+                    } catch (e) {
+                        console.error('音效播放错误:', e);
+                    }
+                };
+                playBeep();
+                alarmInterval = window.setInterval(playBeep, 500);
+            } catch (e) {
+                console.error('启动闹钟错误:', e);
+            }
+        }
+
+        // 停止闹钟音效
+        function stopAlarmSound() {
+            if (alarmInterval) {
+                clearInterval(alarmInterval);
+                alarmInterval = null;
+            }
+        }
+
+        // 格式化时间
+        function formatTime(num) {
+            return num.toString().padStart(2, '0');
+        }
+
+        // 更新UI
+        function updateUI() {
+            const minutes = Math.floor(state.remainingSeconds / 60);
+            const seconds = state.remainingSeconds % 60;
+            const progress = state.totalSeconds > 0 ? (1 - state.remainingSeconds / state.totalSeconds) * 100 : 0;
+            
+            timerText.textContent = `${formatTime(minutes)}:${formatTime(seconds)}`;
+            
+            const strokeColor = state.isAlarmRinging ? '#ef4444' : '#2563eb';
+            progressCircle.setAttribute('stroke', strokeColor);
+            progressCircle.style.strokeDashoffset = `${283 - (progress / 100) * 283}`;
+            
+            statusCard.className = 'status-card';
+            if (state.isAlarmRinging) {
+                statusCard.classList.add('alarm');
+                statusText.textContent = '时间到了！';
+            } else if (!state.currentTask) {
+                statusCard.classList.add('idle');
+                statusText.textContent = '点击麦克风开始说话';
+            } else {
+                statusCard.classList.add('task');
+                statusText.textContent = state.currentTask;
+            }
+            
+            if (state.isListening || state.recognizedText) {
+                recognizedTextEl.style.display = 'block';
+                recognizedTextEl.className = 'recognized-text';
+                if (state.isListening) {
+                    recognizedTextEl.classList.add('listening');
+                } else {
+                    recognizedTextEl.classList.add('result');
+                }
+                if (state.isListening && !state.recognizedText) {
+                    recognizedContent.textContent = '正在听...';
+                } else if (state.recognizedText) {
+                    recognizedContent.textContent = `"${state.recognizedText}"`;
+                }
+            } else {
+                recognizedTextEl.style.display = 'none';
+            }
+            
+            mainButton.className = 'main-button';
+            mainButton.disabled = state.isListening;
+            if (state.isAlarmRinging) {
+                mainButton.classList.add('alarm');
+                mainButton.innerHTML = '<span class="button-text">知道了</span>';
+            } else if (state.isListening) {
+                mainButton.classList.add('listening');
+            } else {
+                mainButton.classList.add('mic');
+                mainButton.innerHTML = `
+                    <svg class="mic-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                        <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                        <line x1="12" y1="19" x2="12" y2="23"></line>
+                        <line x1="8" y1="23" x2="16" y2="23"></line>
+                    </svg>
+                `;
+            }
+        }
+
+        // 重置计时器
+        function resetTimer() {
+            state.isRunning = false;
+            state.isAlarmRinging = false;
+            state.remainingSeconds = 0;
+            state.totalSeconds = 0;
+            state.currentTask = '';
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+            stopAlarmSound();
+            updateUI();
+        }
+
+        // 停止闹钟
+        function stopAlarm() {
+            state.isAlarmRinging = false;
+            stopAlarmSound();
+            updateUI();
+        }
+
+        // 开始计时器
+        function startTimer(minutes, task) {
+            state.isRunning = true;
+            state.isAlarmRinging = false;
+            state.remainingSeconds = minutes * 60;
+            state.totalSeconds = minutes * 60;
+            state.currentTask = task;
+            
+            if (timerInterval) {
+                clearInterval(timerInterval);
+            }
+            timerInterval = window.setInterval(() => {
+                state.remainingSeconds = Math.max(0, state.remainingSeconds - 1);
+                updateUI();
+                
+                if (state.remainingSeconds === 0 && state.isRunning) {
+                    state.isRunning = false;
+                    state.isAlarmRinging = true;
+                    clearInterval(timerInterval);
+                    timerInterval = null;
+                    startAlarmSound();
+                    speak(state.currentTask ? `时间到了，该${state.currentTask}了！` : '时间到了！');
+                    updateUI();
+                }
+            }, 1000);
+            
+            updateUI();
+            speak(`好的，${minutes}分钟后提醒你${task}`);
+        }
+
+        // 初始化语音识别
+        function initRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (SpeechRecognition) {
+                recognition = new SpeechRecognition();
+                recognition.continuous = false;
+                recognition.interimResults = true;
+                recognition.lang = 'zh-CN';
+                
+                recognition.onstart = () => {
+                    state.isListening = true;
+                    state.recognizedText = '';
+                    updateUI();
+                };
+                
+                recognition.onresult = (event) => {
+                    let transcript = '';
+                    for (let i = event.resultIndex; i < event.results.length; i++) {
+                        transcript += event.results[i][0].transcript;
+                    }
+                    state.recognizedText = transcript;
+                    updateUI();
+                    
+                    if (event.results[event.results.length - 1].isFinal) {
+                        const command = parseCommand(transcript);
+                        if (command.type === 'start_timer' && command.minutes && command.task) {
+                            startTimer(command.minutes, command.task);
+                        } else if (command.type === 'reset_timer') {
+                            resetTimer();
+                            speak('已重置');
+                        } else if (command.type === 'stop_alarm' && state.isAlarmRinging) {
+                            stopAlarm();
+                            speak('好的');
+                        }
+                    }
+                };
+                
+                recognition.onerror = () => {
+                    state.isListening = false;
+                    updateUI();
+                };
+                
+                recognition.onend = () => {
+                    state.isListening = false;
+                    updateUI();
+                };
+            }
+        }
+
+        // 开始识别
+        function startRecognition() {
+            if (recognition && !state.isListening) {
+                try {
+                    recognition.start();
+                } catch (e) {
+                    console.error('启动语音识别错误:', e);
+                }
+            }
+        }
+
+        // 按钮点击事件
+        mainButton.addEventListener('click', () => {
+            if (state.isAlarmRinging) {
+                stopAlarm();
+                speak('好的');
+            } else {
+                startRecognition();
+            }
+        });
+
+        // 初始化
+        initRecognition();
+        updateUI();
+    </script>
+</body>
+</html>
+
